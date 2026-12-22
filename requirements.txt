@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+pydantic
+google-genai
+sentence-transformers
+faiss-cpu
+numpy
+python-dotenv
+streamlit
+requests
+pytest
+httpx
+scikit-learn==1.6.1
