@@ -42,6 +42,51 @@ HEADERS = {
 }
 
 
+# Error Handling
+def show_api_error(error):
+
+    if isinstance(error, requests.exceptions.HTTPError):
+
+        status_code = error.response.status_code
+
+        st.error(f"HTTP Error: {status_code}")
+
+        if status_code in (401, 403):
+            st.warning(
+                "Authentication failed. "
+                "Check SUPPORT_API_KEY in Render and Streamlit."
+            )
+
+        elif status_code == 404:
+            st.warning("API endpoint not found.")
+
+        elif status_code == 422:
+            st.warning("Invalid request data.")
+
+        elif status_code == 429:
+            st.warning("Too many requests. Try again later.")
+
+        elif status_code == 500:
+            st.warning(
+                "Backend internal error. Check Render logs."
+            )
+
+        elif status_code in (502, 503, 504):
+            st.warning(
+                "Backend unavailable or restarting. "
+                "Please try again."
+            )
+
+    elif isinstance(error, requests.exceptions.Timeout):
+        st.error("Backend request timed out.")
+
+    elif isinstance(error, requests.exceptions.ConnectionError):
+        st.error("Backend connection failed.")
+
+    else:
+        st.error("Unexpected request error.")
+
+
 # Application Header
 st.title("🤖 AI Customer Support Assistant")
 
@@ -89,13 +134,18 @@ with st.sidebar:
     try:
         response = requests.get(
             API + "/health",
-            timeout=10
+            timeout=30
         )
 
         if response.ok:
             st.success("Backend Online")
         else:
-            st.error("Backend Offline")
+            st.error(
+                f"Backend Error: {response.status_code}"
+            )
+
+    except requests.exceptions.Timeout:
+        st.warning("Backend health check timed out.")
 
     except requests.RequestException:
         st.warning("Backend unavailable")
@@ -166,12 +216,13 @@ with chat:
                     })
 
                     with st.expander("Retrieved Sources"):
-                        st.json(data["sources"])
+                        st.json(data.get("sources", []))
 
-                except requests.RequestException:
-                    st.error(
-                        "Backend unavailable or request failed."
-                    )
+                except requests.RequestException as e:
+                    show_api_error(e)
+
+                except (KeyError, ValueError, TypeError):
+                    st.error("Invalid response from backend.")
 
 
 # Admin Dashboard
@@ -215,7 +266,7 @@ with admin:
             response = requests.get(
                 API + "/tickets",
                 headers=HEADERS,
-                timeout=15
+                timeout=30
             )
 
             response.raise_for_status()
@@ -273,12 +324,14 @@ with admin:
                         f"{API}/tickets/{ticket_id}",
                         headers=HEADERS,
                         json={"status": status},
-                        timeout=15
+                        timeout=30
                     )
 
                     response.raise_for_status()
                     st.rerun()
 
-        except requests.RequestException:
+        except requests.RequestException as e:
+            show_api_error(e)
 
-            st.error("Unable to load or update tickets.")
+        except (KeyError, ValueError, TypeError):
+            st.error("Invalid ticket data from backend.")
